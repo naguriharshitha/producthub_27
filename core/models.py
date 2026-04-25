@@ -34,11 +34,13 @@ class SalesResponse(models.Model):
     def __str__(self):
         return self.question
 
-
 class Quote(models.Model):
-    call = models.OneToOneField(SalesCall, on_delete=models.CASCADE)
-    content = models.TextField()
-    created_at = models.DateTimeField(auto_now_add=True)
+    customer_name = models.CharField(max_length=100, unique=True)
+    file = models.FileField(upload_to="quotes/")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.customer_name
 
 class Inventory(models.Model):
     indoor_model = models.CharField(max_length=100, unique=True)
@@ -156,8 +158,7 @@ class Finance(models.Model):
     receipt_number = models.CharField(max_length=50, blank=True)
 
 class CallA(models.Model):
-
-    name = models.CharField(max_length=100)
+    name = models.CharField(max_length=100, unique=True)
     area = models.CharField(max_length=200)
 
     rooms = models.IntegerField(null=True, blank=True)
@@ -189,3 +190,13 @@ class CallA(models.Model):
 
     def __str__(self):
         return self.name
+
+class CallB(models.Model):
+    customer_name = models.CharField(max_length=200, unique=True)
+    billing_address = models.TextField()
+    shipping_address = models.TextField()
+    job_number = models.CharField(max_length=100)
+    valid_for = models.IntegerField()
+
+    ocf_file = models.FileField(upload_to="ocf/", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

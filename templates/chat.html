@@ -309,7 +309,18 @@ function sendAnswer(){
  let step=steps[index];
  let val=document.getElementById("answer").value;
 
- if(!val && step.type!=="dropdown"){ alert("Enter value"); return;}
+ if(!val && step.type!=="dropdown"){
+    alert("Enter value");
+    return;
+ }
+
+ // ✅ VALIDATION FIRST
+ if(["rooms","room_size","approx_area","power","discount"].includes(step.key)){
+    if(isNaN(val)){
+        alert("Please enter only numbers");
+        return;
+    }
+ }
 
  answers[step.key]=val;
  addMessage(val,"user");
@@ -320,12 +331,6 @@ function sendAnswer(){
  index++;
  document.getElementById("answer").value="";
  ask();
- if(["rooms","room_size","approx_area","power","discount"].includes(step.key)){
-    if(isNaN(val)){
-        alert("Please enter only numbers (no units like sqft)");
-        return;
-    }
-}
 }
 
 function finish(){
@@ -345,10 +350,18 @@ function finish(){
 }
 
 function showGenerateButton(){
- addMessage(`<button onclick="generateQuote()">Generate Quote</button>`,"bot");
+ addMessage(`
+<button id="quoteBtn" onclick="generateQuote()">📄 Generate Quote</button>
+`,"bot");
 }
 
 function generateQuote(){
+
+ let btn = document.getElementById("quoteBtn");
+ if(btn){
+   btn.disabled = true;
+   btn.innerText = "Generating...";
+ }
 
  console.log("Sending data:", answers);
 
@@ -360,15 +373,24 @@ function generateQuote(){
   },
   body:JSON.stringify(answers)
  })
- .then(r=>r.json())
- .then(d=>{
-   alert("Saved Successfully");
-
-   // redirect to records page
-   window.location.href = "/calla-records/";
+ .then(response => {
+    if(!response.ok){
+        throw new Error("Network response not ok");
+    }
+    return response.json();
  })
- .catch(err=>{
-   console.error("Error:", err);
+ .then(data => {
+    alert("Quotation Generated Successfully ✅");
+    window.location.href = "/search-quotes/";
+ })
+ .catch(error => {
+    console.error("Error:", error);
+    alert("Something went wrong ❌");
+
+    if(btn){
+      btn.disabled = false;
+      btn.innerText = "📄 Generate Quote";
+    }
  });
 }
 

@@ -4,23 +4,70 @@
 
 {% block content %}
 
+<div class="dashboard-container">
+
+```
 <h2>CALL B</h2>
-<p>Manage Call B Activities</p>
+<p class="subtitle">Manage Call B Activities</p>
 
 <div class="card-grid">
 
     <div class="card" onclick="window.location.href='{% url 'start_call_b' %}'">
-        <h3>Start Call B</h3>
+        <h3>🚀 Start Call B</h3>
     </div>
 
     <div class="card" onclick="window.location.href='{% url 'edit_call_b' %}'">
-        <h3>Edit Call B</h3>
+        <h3>✏️ Edit Call B</h3>
     </div>
 
     <div class="card" onclick="window.location.href='{% url 'search_ocf' %}'">
-        <h3>Search OCF</h3>
+        <h3>🔍 Search OCF</h3>
     </div>
 
 </div>
+```
+
+</div>
+
+<style>
+
+.dashboard-container{
+    padding:20px;
+}
+
+.subtitle{
+    margin-bottom:20px;
+    color:#666;
+}
+
+.card-grid{
+    display:flex;
+    gap:20px;
+    flex-wrap:wrap;
+}
+
+.card{
+    width:220px;
+    height:120px;
+    background:white;
+    border-radius:12px;
+    box-shadow:0 6px 20px rgba(0,0,0,0.1);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    transition:0.3s;
+}
+
+.card:hover{
+    transform:translateY(-5px);
+    box-shadow:0 10px 25px rgba(0,0,0,0.15);
+}
+
+.card h3{
+    text-align:center;
+}
+
+</style>
 
 {% endblock %}

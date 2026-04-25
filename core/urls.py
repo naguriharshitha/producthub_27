@@ -1,7 +1,8 @@
 from django.urls import path
 from . import views
 from .views import generate_quote
-
+from django.conf import settings
+from django.conf.urls.static import static
 
 
 urlpatterns = [
@@ -18,13 +19,11 @@ urlpatterns = [
     path('start-call/', views.start_call, name='start_call'),
     path('chat/', views.chat_view, name='chat'),
     path('save-response/', views.save_response, name='save_response'),
-    path('generate-quote/<int:call_id>/', views.generate_quote, name='generate_quote'),
     path('quotes/', views.recent_quotes, name='recent_quotes'),
     path('inventory/', views.inventory, name='inventory'),
     path('current-stock/', views.current_stock, name='current_stock'),
     path('items-ordered/', views.items_ordered, name='items_ordered'),
     path('product-catalog/', views.product_catalog, name='product_catalog'),
-    path('generate-quote/', generate_quote),
     path('update-delivery-status/', views.update_delivery_status, name='update_delivery_status'),
     path('check-delivery-status/', views.check_delivery_status, name='check_delivery_status'),
     path('upload-internal-po/', views.upload_internal_po, name='upload_internal_po'),
@@ -49,4 +48,21 @@ urlpatterns = [
     path("update-calla/<int:id>/", views.update_calla, name="update_calla"),
     path("calla-records/", views.calla_records, name="calla_records"),
     path("update-status/<int:id>/", views.update_status),
+    path("save-chat/", views.save_chat, name="save_chat"),
+    path("search-quotes/", views.search_quotes, name="search_quotes"),
+    path("download-quote/<str:name>/", views.download_quote, name="download_quote"),
+    path('start-call-b/', views.start_call_b, name='start_call_b'),
+    path('check-customer/', views.check_customer, name='check_customer'),
+    path('save-call-b/', views.save_call_b, name='save_call_b'),
+    path('start-call-b/', views.start_call_b, name='start_call_b'),
+    path('save-call-b/', views.save_call_b, name='save_call_b'),
+    path('check-customer/', views.check_customer, name='check_customer'),
+    path('edit-call-b/', views.edit_call_b, name='edit_call_b'),
+    path('search-ocf/', views.search_ocf, name='search_ocf'),
+    path("generate-ocf/", views.generate_ocf, name="generate_ocf"),
+    path("search-ocf/", views.search_ocf, name="search_ocf"),
+    path("edit-call-b/", views.edit_call_b, name="edit_call_b"),
+    path("edit-call-b-form/<int:id>/", views.edit_call_b_form, name="edit_call_b_form"),
 ]
+
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,34 +1,36 @@
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import get_object_or_404
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import make_password
 from .models import User
 from django.contrib import messages
-from django.http import JsonResponse
-from .models import SalesCall, SalesResponse, Quote
-import os
-import json
-from django.http import JsonResponse
-from openpyxl import load_workbook
 from django.conf import settings
 from datetime import datetime
-from .models import Inventory, SalesCall
 from django.db.models import F
-from .models import Inventory, SalesCall
 from .models import Inventory, Order
-from django.shortcuts import render, redirect
-from django.shortcuts import render
-from django.shortcuts import render
+from django.shortcuts import redirect
 from .models import JobQuantity, InternalPO
-from django.shortcuts import render
-from django.http import HttpResponse
 from .models import Job
 from .models import Finance
-from django.http import JsonResponse
-from .models import CallA
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
+from django.http import FileResponse
+import os
+from django.http import HttpResponse
+from openpyxl import load_workbook
+from .models import SalesCall, SalesResponse, Quote
+from .models import CallB
 import json
+from django.http import JsonResponse
+from .models import CallA
+
+def safe_write(ws, cell, value):
+    for merged in ws.merged_cells.ranges:
+        if cell in merged:
+            ws[merged.start_cell.coordinate] = value
+            return
+    ws[cell] = value
+
 # ================= LOGIN =================
 
 def login_view(request):
@@ -139,12 +141,6 @@ def sales_dashboard(request):
 @login_required
 def procurement_dashboard(request):
     return render(request, 'procurement_dashboard.html')
-
-
-@login_required
-def finance_dashboard(request):
-    return render(request, 'finance_dashboard.html')
-
 
 @login_required
 def management_dashboard(request):
@@ -384,9 +380,6 @@ def search_internal_po(request):
         'error': error
     })
 
-def finance_dashboard(request):
-    return render(request, 'finance_dashboard.html')
-
 def call_a_dashboard(request):
     return render(request, 'call_a_dashboard.html')
 
@@ -398,18 +391,6 @@ def start_call_a(request):
 
 def edit_call_a(request):
     return HttpResponse("Edit Call A Page")
-
-def search_quotes(request):
-    return HttpResponse("Search Quotes Page")
-
-def start_call_b(request):
-    return HttpResponse("Start Call B Page")
-
-def edit_call_b(request):
-    return HttpResponse("Edit Call B Page")
-
-def search_ocf(request):
-    return HttpResponse("Search OCF Page")
 
 def order_pipeline(request):
     return render(request, 'order_pipeline.html')
@@ -429,49 +410,122 @@ def finance_dashboard(request):
     jobs = Finance.objects.all()
     return render(request, "finance_dashboard.html", {"jobs": jobs})
 
+@csrf_exempt
 def save_chat(request):
     if request.method == "POST":
-        data = json.loads(request.body)
+        try:
+            data = json.loads(request.body)
 
-        tonnage = data.get("tonnage", {})
+            if not data.get("series"):
+                return JsonResponse({"error": "Series missing"}, status=400)
 
-        total = 0
-        pricing = {
-            "G": {"1":58550,"1.5":73000,"1.9":83100},
-            "JZ":{"1":48900,"1.5":61600,"1.9":71000},
-            "AMZ":{"1":45000,"1.5":54000,"1.9":63000}
-        }
+            tonnage = data.get("tonnage", {})
+            series = data.get("series")
 
-        series = data["series"]
+            pricing = {
+                "G": {"1":58550,"1.5":73000,"1.9":83100},
+                "JZ":{"1":48900,"1.5":61600,"1.9":71000},
+                "AMZ":{"1":45000,"1.5":54000,"1.9":63000}
+            }
 
-        for t,q in tonnage.items():
-            total += pricing[series][t] * q
+            total = 0
+            items = []
 
-        discount = float(data.get("discount",0))
-        discount_amount = total * discount / 100
-        net = total - discount_amount
-        gst = net * 0.18
-        grand = net + gst
+            for ton, qty in tonnage.items():
+                qty = int(qty or 0)
 
-        obj = CallA.objects.create(
-            name=data.get("name"),
-            area=data.get("area"),
-            rooms=data.get("rooms"),
-            room_size=data.get("room_size"),
-            approx_area=data.get("approx_area"),
-            series=series,
-            ton_1=tonnage.get("1",0),
-            ton_1_5=tonnage.get("1.5",0),
-            ton_1_9=tonnage.get("1.9",0),
-            power=data.get("power"),
-            discount=discount,
-            subtotal=total,
-            discount_amount=discount_amount,
-            gst=gst,
-            grand_total=grand
-        )
+                if qty > 0:
+                    price = pricing[series][ton]
+                    amount = price * qty
+                    total += amount
 
-        return JsonResponse({"status":"saved","id":obj.id})
+                    items.append({
+                        "desc": f"{ton} Ton AC",
+                        "model": f"{series}-{ton}",
+                        "qty": qty,
+                        "price": price,
+                        "amount": amount
+                    })
+
+            discount = float(data.get("discount", 0))
+            discount_amt = total * discount / 100
+            net = total - discount_amt
+            gst = net * 0.18
+            grand = net + gst
+
+            # SAVE CALLA
+            obj, created = CallA.objects.update_or_create(
+                name=data.get("name"),
+                defaults={
+                    "area": data.get("area"),
+                    "rooms": data.get("rooms"),
+                    "room_size": data.get("room_size"),
+                    "approx_area": data.get("approx_area"),
+                    "series": series,
+                    "ton_1": tonnage.get("1", 0),
+                    "ton_1_5": tonnage.get("1.5", 0),
+                    "ton_1_9": tonnage.get("1.9", 0),
+                    "power": data.get("power"),
+                    "discount": discount,
+                    "subtotal": total,
+                    "discount_amount": discount_amt,
+                    "gst": gst,
+                    "grand_total": grand
+                }
+            )
+
+            # LOAD TEMPLATE
+            template_path = os.path.join(settings.BASE_DIR, 'quote_templates', 'template.xlsx')
+            wb = load_workbook(template_path)
+            ws = wb.active
+
+            # HEADER
+            safe_write(ws, 'B8', data.get("name"))
+            safe_write(ws, 'B9', data.get("area"))
+            safe_write(ws, 'F8', f"Q-{datetime.now().strftime('%Y%m%d%H%M')}")
+            safe_write(ws, 'F9', datetime.now().strftime("%d-%m-%Y"))
+
+            # ITEMS
+            row = 12
+            sl = 1
+
+            for item in items:
+                ws[f"A{row}"] = sl
+                ws[f"B{row}"] = item["desc"]
+                ws[f"C{row}"] = "Nos"
+                ws[f"D{row}"] = item["model"]
+                ws[f"E{row}"] = item["qty"]
+                ws[f"F{row}"] = item["price"]
+                ws[f"G{row}"] = item["amount"]
+
+                row += 1
+                sl += 1
+
+            # TOTALS
+            safe_write(ws, 'F16', total)
+            safe_write(ws, 'F17', gst)
+            safe_write(ws, 'F18', grand)
+
+            # SAVE FILE
+            filename = f"{data.get('name').replace(' ', '_')}.xlsx"
+            save_path = os.path.join(settings.MEDIA_ROOT, "quotes", filename)
+
+            os.makedirs(os.path.dirname(save_path), exist_ok=True)
+            wb.save(save_path)
+
+            # SAVE QUOTE
+            Quote.objects.update_or_create(
+                customer_name=data.get("name"),
+                defaults={"file": f"quotes/{filename}"}
+            )
+
+            print("SAVE SUCCESS ✅")
+
+            return JsonResponse({"status": "success"})
+
+        except Exception as e:
+            print("ERROR:", str(e))   # 👈 THIS WILL SHOW REAL ERROR
+            return JsonResponse({"error": str(e)}, status=500)
 
 def calla_dashboard(request):
     data = CallA.objects.all().order_by("-created_at")
@@ -581,6 +635,342 @@ def edit_call_a(request, id):
 
         obj.save()
 
-        return redirect("/calla-records/")
+        # ================= GENERATE QUOTE =================
+
+        from openpyxl import load_workbook
+        import os
+        from datetime import datetime
+
+        template_path = os.path.join(settings.BASE_DIR, 'quote_templates', 'template.xlsx')
+        wb = load_workbook(template_path)
+        ws = wb.active
+
+        # HEADER
+        safe_write(ws, 'B8', obj.name)
+        safe_write(ws, 'B9', obj.area)
+        safe_write(ws, 'F8', f"Q-{datetime.now().strftime('%Y%m%d%H%M')}")
+        safe_write(ws, 'F9', datetime.now().strftime("%d-%m-%Y"))
+
+        # ITEMS
+        row = 12
+        sl = 1
+
+        pricing = {
+            "G": {"1": 58550, "1.5": 73000, "1.9": 83100},
+            "JZ": {"1": 48900, "1.5": 61600, "1.9": 71000},
+            "AMZ": {"1": 45000, "1.5": 54000, "1.9": 63000}
+        }
+
+        tonnage = {
+            "1": obj.ton_1,
+            "1.5": obj.ton_1_5,
+            "1.9": obj.ton_1_9
+        }
+
+        for ton, qty in tonnage.items():
+            if qty > 0:
+                price = pricing[obj.series][ton]
+                amount = price * qty
+
+                ws[f"A{row}"] = sl
+                ws[f"B{row}"] = f"{ton} Ton AC"
+                ws[f"C{row}"] = "Nos"
+                ws[f"D{row}"] = f"{obj.series}-{ton}"
+                ws[f"E{row}"] = qty
+                ws[f"F{row}"] = price
+                ws[f"G{row}"] = amount
+
+                row += 1
+                sl += 1
+
+        # TOTALS
+        safe_write(ws, 'F16', obj.subtotal)
+        safe_write(ws, 'F17', obj.gst)
+        safe_write(ws, 'F18', obj.grand_total)
+
+        # SAVE FILE
+        filename = f"{obj.name}.xlsx"
+        save_path = os.path.join(settings.MEDIA_ROOT, "quotes", filename)
+
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        wb.save(save_path)
+
+        # SAVE / REPLACE QUOTE
+        Quote.objects.update_or_create(
+            customer_name=obj.name,
+            defaults={"file": f"quotes/{filename}"}
+        )
+
+        # ================= DONE =================
+
+        return redirect("/search-quotes/")
 
     return render(request, "edit_calla.html", {"d": obj})
+
+def search_quotes(request):
+    query = request.GET.get("q")
+
+    if query:
+        quotes = Quote.objects.filter(customer_name__icontains=query).order_by("-updated_at")
+    else:
+        quotes = Quote.objects.all().order_by("-updated_at")[:10]
+
+    return render(request, "search_quotes.html", {"quotes": quotes})
+
+def download_quote(request, name):
+    quote = Quote.objects.get(customer_name=name)
+
+    if not os.path.exists(quote.file.path):
+        return HttpResponse("File not found")
+
+    return FileResponse(open(quote.file.path, "rb"), as_attachment=True)
+
+def start_call_b(request):
+    return render(request, "start_call_b.html")
+
+def check_customer(request):
+    name = request.GET.get("name")
+
+    exists = CallA.objects.filter(name__iexact=name).exists()
+
+    return JsonResponse({
+        "exists": exists,
+        "message": "Customer found" if exists else "Not found"
+    })
+
+def save_call_b(request):
+    if request.method == "POST":
+        data = json.loads(request.body)
+
+        CallB.objects.update_or_create(
+            customer_name=data.get("customer_name"),  # 🔑 unique key
+            defaults={
+                "billing_address": data.get("billing_address"),
+                "shipping_address": data.get("shipping_address"),
+                "job_number": data.get("job_number"),
+                "valid_for": data.get("valid_for"),
+            }
+        )
+
+        return JsonResponse({"status": "saved"})
+
+def edit_call_b(request):
+    query = request.GET.get("q")
+
+    if query:
+        data = CallB.objects.filter(
+            customer_name__icontains=query
+        ).order_by("-created_at")
+    else:
+        data = CallB.objects.all().order_by("-created_at")[:10]
+
+    return render(request, "edit_call_b.html", {"data": data})
+
+def search_ocf(request):
+    query = request.GET.get("q")
+
+    if query:
+        data = CallB.objects.filter(
+            customer_name__icontains=query
+        ).order_by("-created_at")
+    else:
+        data = CallB.objects.all().order_by("-created_at")[:10]
+
+    return render(request, "search_ocf.html", {"data": data})
+
+def number_to_words_indian(num):
+    ones = ["", "One", "Two", "Three", "Four", "Five", "Six",
+            "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+            "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+            "Seventeen", "Eighteen", "Nineteen"]
+
+    tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty",
+            "Sixty", "Seventy", "Eighty", "Ninety"]
+
+    def two_digit(n):
+        if n < 20:
+            return ones[n]
+        return tens[n // 10] + (" " + ones[n % 10] if n % 10 != 0 else "")
+
+    def three_digit(n):
+        h = n // 100
+        rest = n % 100
+        if h and rest:
+            return ones[h] + " Hundred " + two_digit(rest)
+        elif h:
+            return ones[h] + " Hundred"
+        else:
+            return two_digit(rest)
+
+    crore = num // 10000000
+    num %= 10000000
+
+    lakh = num // 100000
+    num %= 100000
+
+    thousand = num // 1000
+    num %= 1000
+
+    hundred = num
+
+    result = ""
+
+    if crore:
+        result += three_digit(crore) + " Crore "
+    if lakh:
+        result += three_digit(lakh) + " Lakh "
+    if thousand:
+        result += three_digit(thousand) + " Thousand "
+    if hundred:
+        result += three_digit(hundred)
+
+    return result.strip() + " Rupees Only"
+
+def generate_ocf_excel(obj):
+
+    template_path = os.path.join(settings.BASE_DIR, 'quote_templates', 'ocf_template.xlsx')
+    wb = load_workbook(template_path)
+    ws = wb.active
+
+    # ================= FETCH CALL A DATA =================
+    calla = CallA.objects.filter(name=obj.customer_name).order_by("-id").first()
+
+    if not calla:
+        raise Exception("Call A data not found for this customer")
+
+    # ================= HEADER =================
+
+    safe_write(ws, 'A8', obj.customer_name)
+    safe_write(ws, 'A9', obj.billing_address)
+    safe_write(ws, 'A11', obj.shipping_address)
+
+    quote = Quote.objects.filter(customer_name=obj.customer_name).first()
+    quote_no = f"QN-{datetime.now().strftime('%y%m%d')}-{quote.id}" if quote else "QN-NA"
+
+    safe_write(ws, 'E8', quote_no)
+    safe_write(ws, 'E9', datetime.now().strftime('%d-%m-%Y'))
+    safe_write(ws, 'E10', obj.job_number)
+    safe_write(ws, 'E11', f"{obj.valid_for} Days")
+
+    # ================= ITEMS =================
+
+    pricing = {
+        "G": {"1":58550,"1.5":73000,"1.9":83100},
+        "JZ":{"1":48900,"1.5":61600,"1.9":71000},
+        "AMZ":{"1":45000,"1.5":54000,"1.9":63000}
+    }
+
+    model_map = {
+        "G": {"1":"MSY-G12","1.5":"MSY-G18","1.9":"MSY-G24"},
+        "JZ":{"1":"MSY-JZ12","1.5":"MSY-JZ18","1.9":"MSY-JZ24"},
+        "AMZ":{"1":"MSY-AMZ12","1.5":"MSY-AMZ18","1.9":"MSY-AMZ24"}
+    }
+
+    tonnage = {
+        "1": calla.ton_1,
+        "1.5": calla.ton_1_5,
+        "1.9": calla.ton_1_9
+    }
+
+    rows = [14, 15, 16]
+    i = 0
+    total = 0
+
+    for ton, qty in tonnage.items():
+        if qty > 0 and i < 3:
+            row = rows[i]
+
+            price = pricing[calla.series][ton]
+            amount = price * qty
+
+            # B column → Description
+            safe_write(ws, f'B{row}', f"{ton} TR 3 Star")
+
+            # D column → Model
+            safe_write(ws, f'D{row}', model_map[calla.series][ton])
+
+            # E column → Quantity
+            safe_write(ws, f'E{row}', qty)
+
+            # F column → Price
+            safe_write(ws, f'F{row}', price)
+
+            # G column → Amount
+            safe_write(ws, f'G{row}', amount)
+
+            total += amount
+            i += 1
+
+    # ================= TOTALS =================
+
+    gst = total * 0.18
+    grand = total + gst
+
+    safe_write(ws, 'G17', total)
+    safe_write(ws, 'G18', gst)
+    safe_write(ws, 'G19', grand)
+
+    # ================= AMOUNT IN WORDS =================
+    words = number_to_words_indian(round(grand))
+    safe_write(ws, 'A18', f"Amount In Words: {words}")
+
+    # ================= SAVE FILE =================
+
+    filename = f"OCF_{obj.customer_name.replace(' ', '_')}_{datetime.now().strftime('%Y%m%d%H%M%S')}.xlsx"
+    save_path = os.path.join(settings.MEDIA_ROOT, "ocf", filename)
+
+    os.makedirs(os.path.dirname(save_path), exist_ok=True)
+    wb.save(save_path)
+
+    return f"ocf/{filename}"
+
+def generate_ocf(request):
+    if request.method == "POST":
+        data = json.loads(request.body)
+
+        obj = CallB.objects.filter(
+            customer_name=data.get("customer_name")
+        ).first()
+
+        if not obj:
+            return JsonResponse({"error": "Call B not found"}, status=404)
+
+        try:
+            file_path = generate_ocf_excel(obj)
+
+            # ✅ ADD THESE 2 LINES HERE
+            obj.ocf_file = file_path
+            obj.save()
+            return JsonResponse({
+                "status": "success",
+                "file": file_path
+            })
+        except Exception as e:
+            return JsonResponse({"error": str(e)}, status=500)
+
+        return JsonResponse({
+            "status": "success",
+            "file": file_path
+        })
+
+def edit_call_b_form(request, id):
+
+    obj = CallB.objects.get(id=id)
+
+    if request.method == "POST":
+
+        obj.billing_address = request.POST.get("billing_address")
+        obj.shipping_address = request.POST.get("shipping_address")
+        obj.job_number = request.POST.get("job_number")
+        obj.valid_for = request.POST.get("valid_for")
+
+        obj.save()
+
+        # 🔥 GENERATE OCF AGAIN
+        file_path = generate_ocf_excel(obj)
+        obj.ocf_file = file_path
+        obj.save()
+
+        return redirect("/search-ocf/")
+
+    return render(request, "edit_call_b_form.html", {"d": obj})

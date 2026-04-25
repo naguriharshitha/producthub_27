@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="form-container">
+
+```
+<h2>Start Call B</h2>
+
+<!-- CUSTOMER NAME -->
+<label>Customer Name</label>
+<input type="text" id="customer_name" placeholder="Enter customer name" onkeyup="checkCustomer()">
+<small id="status-text"></small>
+
+<!-- FORM (LOCKED INITIALLY) -->
+<div id="form-fields" class="hidden">
+
+    <label>Billing Address</label>
+    <textarea id="billing_address" placeholder="Enter full billing address"></textarea>
+
+    <label>Shipping Address</label>
+    <textarea id="shipping_address" placeholder="Enter full shipping address"></textarea>
+
+    <label>Job Number</label>
+    <input type="text" id="job_number" placeholder="Enter job number">
+
+    <label>Valid For</label>
+    <div class="inline-field">
+        <input type="number" id="valid_for" placeholder="Enter days">
+        <span>days</span>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn save-btn" onclick="saveCallB()">💾 Save</button>
+        <button class="btn generate-btn" onclick="generateOCF()">📄 Generate OCF</button>
+    </div>
+
+</div>
+```
+
+</div>
+
+<style>
+
+.form-container{
+    width: 420px;
+    margin: 40px auto;
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+}
+
+h2{
+    text-align:center;
+    margin-bottom:20px;
+}
+
+input, textarea{
+    width:100%;
+    padding:10px;
+    margin:8px 0;
+    border-radius:8px;
+    border:1px solid #ccc;
+    font-size:14px;
+}
+
+textarea{
+    resize:none;
+    height:80px;
+}
+
+.inline-field{
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+
+.inline-field input{
+    flex:1;
+}
+
+.inline-field span{
+    font-weight:600;
+    color:#555;
+}
+
+.btn-group{
+    margin-top:20px;
+    display:flex;
+    gap:10px;
+}
+
+.btn{
+    flex:1;
+    padding:10px;
+    border:none;
+    border-radius:8px;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+.save-btn{
+    background:#3498db;
+}
+
+.generate-btn{
+    background:#27ae60;
+}
+
+.hidden{
+    display:none;
+}
+
+#status-text{
+    display:block;
+    margin-bottom:10px;
+    font-weight:600;
+}
+
+</style>
+
+<script>
+
+// 🔍 CHECK CUSTOMER EXISTENCE
+function checkCustomer(){
+
+    let name = document.getElementById("customer_name").value.trim();
+
+    if(name.length < 2){
+        document.getElementById("status-text").innerHTML = "";
+        document.getElementById("form-fields").classList.add("hidden");
+        return;
+    }
+
+    fetch(`/check-customer/?name=${name}`)
+    .then(res => res.json())
+    .then(data => {
+
+        if(data.exists){
+            document.getElementById("status-text").innerHTML = "✅ Customer Identified";
+            document.getElementById("status-text").style.color = "green";
+            document.getElementById("form-fields").classList.remove("hidden");
+        }else{
+            document.getElementById("status-text").innerHTML = "❌ Customer Not Found (Complete Call A first)";
+            document.getElementById("status-text").style.color = "red";
+            document.getElementById("form-fields").classList.add("hidden");
+        }
+
+    });
+}
+
+
+// 💾 SAVE CALL B
+function saveCallB(){
+
+    let data = collectData();
+
+    if(!validate(data)) return;
+
+    fetch("/save-call-b/",{
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json",
+            "X-CSRFToken": getCookie("csrftoken")
+        },
+        body: JSON.stringify(data)
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert("Saved Successfully ✅");
+    })
+    .catch(err => {
+        alert("Error saving data ❌");
+    });
+}
+
+
+// 📄 GENERATE OCF (NEXT STEP)
+function generateOCF(){
+
+    let data = collectData();
+
+    if(!validate(data)) return;
+
+    // STEP 1 → SAVE CALL B
+    fetch("/save-call-b/",{
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json",
+            "X-CSRFToken": getCookie("csrftoken")
+        },
+        body: JSON.stringify(data)
+    })
+    .then(res => res.json())
+    .then(() => {
+
+        // STEP 2 → GENERATE OCF
+        return fetch("/generate-ocf/",{
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json",
+                "X-CSRFToken": getCookie("csrftoken")
+            },
+            body: JSON.stringify({
+                customer_name: data.customer_name
+            })
+        });
+
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        if(data.status === "success"){
+            alert("OCF Generated Successfully ✅");
+
+            // ✅ CORRECT REDIRECT
+            window.location.href = "/search-ocf/";
+        }else{
+            alert("Error: " + data.error);
+        }
+
+    })
+    .catch(err => {
+        alert("Error generating OCF ❌");
+    });
+}
+
+// 📦 COLLECT DATA
+function collectData(){
+    return {
+        customer_name: document.getElementById("customer_name").value,
+        billing_address: document.getElementById("billing_address").value,
+        shipping_address: document.getElementById("shipping_address").value,
+        job_number: document.getElementById("job_number").value,
+        valid_for: document.getElementById("valid_for").value,
+    };
+}
+
+
+// ✅ VALIDATION
+function validate(data){
+
+    if(!data.customer_name){
+        alert("Enter customer name");
+        return false;
+    }
+
+    if(!data.billing_address){
+        alert("Enter billing address");
+        return false;
+    }
+
+    if(!data.shipping_address){
+        alert("Enter shipping address");
+        return false;
+    }
+
+    if(!data.job_number){
+        alert("Enter job number");
+        return false;
+    }
+
+    if(!data.valid_for){
+        alert("Enter valid days");
+        return false;
+    }
+
+    return true;
+}
+
+
+// 🔐 CSRF
+function getCookie(name){
+ let v=null;
+ document.cookie.split(";").forEach(c=>{
+ if(c.trim().startsWith(name+"=")) v=c.split("=")[1];
+ });
+ return v;
+}
+</script>
+
+{% endblock %}

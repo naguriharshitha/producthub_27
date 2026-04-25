@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h2>Search OCF</h2>
+
+<form method="GET">
+    <input type="text" name="q" placeholder="Search Customer..." />
+    <button type="submit">Search</button>
+</form>
+
+<br>
+
+<table border="1" cellpadding="10">
+    <tr>
+        <th>Customer</th>
+        <th>Date</th>
+        <th>Download</th>
+    </tr>
+
+    {% for d in data %}
+    <tr>
+        <td>{{ d.customer_name }}</td>
+        <td>{{ d.created_at }}</td>
+        <td>
+            {% if d.ocf_file %}
+                <a href="{{ d.ocf_file.url }}" download>
+                    Download
+                </a>
+            {% else %}
+                Not Generated
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+
+{% endblock %}
