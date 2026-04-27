@@ -1,31 +1,43 @@
 {% extends 'base.html' %}
+{% load static %}
+
 {% block content %}
 
-<h2>Edit Call B</h2>
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 
-<form method="GET">
-    <input type="text" name="q" placeholder="Search Customer">
-    <button type="submit">Search</button>
-</form>
+<h2 style="margin-left:30px;">Edit Call B</h2>
 
-<br>
+<div class="table-container">
 
-<table border="1" cellpadding="10">
-    <tr>
-        <th>Customer</th>
-        <th>Job Number</th>
-        <th>Action</th>
-    </tr>
+    <div class="search-bar">
+        <input type="text" placeholder="Search Customer...">
+        <button>Search</button>
+    </div>
 
-    {% for d in data %}
-    <tr>
-        <td>{{ d.customer_name }}</td>
-        <td>{{ d.job_number }}</td>
-        <td>
-            <a href="{% url 'edit_call_b_form' d.id %}">Edit</a>
-        </td>
-    </tr>
-    {% endfor %}
-</table>
+    <table class="styled-table">
+        <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Job Number</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for d in data %}
+            <tr>
+                <td>{{ d.customer_name }}</td>
+                <td>{{ d.job_number }}</td>
+                <td>
+                    {% if request.user.category in 'ADMIN SALES' %}
+                    <a href="{% url 'edit_call_b_form' d.id %}" class="edit-btn">Edit</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</div>
 
 {% endblock %}

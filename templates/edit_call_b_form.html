@@ -1,38 +1,54 @@
 {% extends 'base.html' %}
+{% load static %}
+
 {% block content %}
 
 <div class="form-container">
 
-<h2>Edit Call B</h2>
+    <h2>Edit Call B</h2>
 
-<form method="POST">
-{% csrf_token %}
+    <form method="POST">
+        {% csrf_token %}
 
-<label>Customer Name</label>
-<input type="text" value="{{ d.customer_name }}" disabled>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Customer Name</label>
+                <input type="text" value="{{ d.customer_name }}" readonly>
+            </div>
 
-<label>Billing Address</label>
-<textarea name="billing_address">{{ d.billing_address }}</textarea>
+            <div class="form-group">
+                <label>Job Number</label>
+                <input type="text" name="job_number" value="{{ d.job_number }}">
+            </div>
+        </div>
 
-<label>Shipping Address</label>
-<textarea name="shipping_address">{{ d.shipping_address }}</textarea>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Billing Address</label>
+                <textarea name="billing_address">{{ d.billing_address }}</textarea>
+            </div>
 
-<label>Job Number</label>
-<input type="text" name="job_number" value="{{ d.job_number }}">
+            <div class="form-group">
+                <label>Shipping Address</label>
+                <textarea name="shipping_address">{{ d.shipping_address }}</textarea>
+            </div>
+        </div>
 
-<label>Valid For</label>
-<div class="inline-field">
-    <input type="number" name="valid_for" value="{{ d.valid_for }}">
-    <span>days</span>
-</div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Valid For</label>
+                <div class="inline-field">
+                    <input type="number" name="valid_for" value="{{ d.valid_for }}">
+                    <span>days</span>
+                </div>
+            </div>
+        </div>
 
-<br>
+        <button type="submit" class="btn-save">
+            💾 Save & Generate OCF
+        </button>
 
-<button type="submit" class="btn generate-btn">
-    💾 Save & Generate OCF
-</button>
-
-</form>
+    </form>
 
 </div>
 

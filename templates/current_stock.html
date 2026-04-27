@@ -72,46 +72,71 @@
 <div class="stock-container">
     <h2>Current Stock</h2>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Serial No.</th>
-                <th>Indoor Model</th>
-                <th>Outdoor Model</th>
-                <th>Quantity in Stock</th>
-                <th>Quantity Pre-booked</th>
-                <th>Quantity Available</th>
-            </tr>
-        </thead>
+    <!-- ✅ FORM START -->
+    <form method="POST">
+        {% csrf_token %}
 
-        <tbody>
-            {% for item in inventory %}
-            <tr>
-                <td>{{ forloop.counter }}</td>
-                <td>{{ item.indoor_model }}</td>
-                <td>{{ item.outdoor_model }}</td>
+        <table>
+            <thead>
+                <tr>
+                    <th>Serial No.</th>
+                    <th>Indoor Model</th>
+                    <th>Outdoor Model</th>
+                    <th>Quantity in Stock</th>
+                    <th>Quantity Pre-booked</th>
+                    <th>Quantity Available</th>
+                    <th>MOQ</th> <!-- ✅ NEW COLUMN -->
+                </tr>
+            </thead>
 
-                <td>
-                    <span class="badge stock">
-                        {{ item.stock }}
-                    </span>
-                </td>
+            <tbody>
+                {% for item in inventory %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ item.indoor_model }}</td>
+                    <td>{{ item.outdoor_model }}</td>
 
-                <td>
-                    <span class="badge booked">
-                        {{ item.booked }}
-                    </span>
-                </td>
+                    <td>
+                        <span class="badge stock">
+                            {{ item.stock }}
+                        </span>
+                    </td>
 
-                <td>
-                    <span class="badge available">
-                        {{ item.available }}
-                    </span>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+                    <td>
+                        <span class="badge booked">
+                            {{ item.booked }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <span class="badge available">
+                            {{ item.available }}
+                        </span>
+                    </td>
+
+                    <!-- ✅ MOQ INPUT -->
+                    <td>
+                        <input type="number"
+                               name="moq_{{ item.id }}"
+                               value="{{ item.moq }}"
+                               min="0"
+                               {% if request.user.category not in 'ADMIN PROCUREMENT' %}readonly{% endif %}>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- ✅ BUTTON MOVED TO BOTTOM -->
+        <div style="margin-top: 15px; text-align: right;">
+            {% if request.user.category in 'ADMIN PROCUREMENT' %}
+            <button type="submit">Save MOQ</button>
+            {% endif %}
+        </div>
+
+    </form>
+    <!-- ✅ FORM END -->
+
 </div>
 
 {% endblock %}

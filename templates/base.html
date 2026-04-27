@@ -35,10 +35,22 @@
 
     <!-- RIGHT PANEL -->
     <div class="right-panel">
-        <h4>Notifications</h4>
-        <p class="completed">✔ Completed Tasks</p>
-        <p class="pending">✘ Pending Tasks</p>
-    </div>
+    <h4>Notifications</h4>
+
+    <!-- 🔔 SYSTEM NOTIFICATIONS -->
+    {% for note in notifications %}
+        <p class="completed">✔ {{ note.message }}</p>
+    {% empty %}
+        <p>No recent updates</p>
+    {% endfor %}
+
+    <hr>
+
+    <!-- ⚠ MOQ ALERTS (ONLY INVENTORY PAGES) -->
+    {% for alert in alerts %}
+        <p class="pending">{{ alert }}</p>
+    {% endfor %}
+</div>
 
 </div>
 

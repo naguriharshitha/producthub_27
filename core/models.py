@@ -49,6 +49,8 @@ class Inventory(models.Model):
     stock = models.IntegerField(default=0)
     booked = models.IntegerField(default=0)
 
+    moq = models.IntegerField(default=0)
+
     def available(self):
         return self.stock - self.booked
 
@@ -200,3 +202,10 @@ class CallB(models.Model):
 
     ocf_file = models.FileField(upload_to="ocf/", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+class Notification(models.Model):
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.message

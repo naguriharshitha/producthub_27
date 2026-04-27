@@ -63,6 +63,7 @@ urlpatterns = [
     path("search-ocf/", views.search_ocf, name="search_ocf"),
     path("edit-call-b/", views.edit_call_b, name="edit_call_b"),
     path("edit-call-b-form/<int:id>/", views.edit_call_b_form, name="edit_call_b_form"),
+    path('download-ocf/<int:id>/', views.download_ocf, name='download_ocf'),
 ]
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

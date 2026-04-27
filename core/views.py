@@ -14,15 +14,19 @@ from .models import Job
 from .models import Finance
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
-from django.http import FileResponse
-import os
-from django.http import HttpResponse
 from openpyxl import load_workbook
 from .models import SalesCall, SalesResponse, Quote
-from .models import CallB
 import json
 from django.http import JsonResponse
 from .models import CallA
+from django.http import FileResponse, HttpResponse
+import os
+from django.conf import settings
+from .models import CallB
+from openpyxl.drawing.image import Image
+from django.shortcuts import get_object_or_404
+from .decorators import role_required, edit_permission_required
+from .models import Notification
 
 def safe_write(ws, cell, value):
     for merged in ws.merged_cells.ranges:
@@ -30,6 +34,14 @@ def safe_write(ws, cell, value):
             ws[merged.start_cell.coordinate] = value
             return
     ws[cell] = value
+
+def create_notification(msg):
+    Notification.objects.create(message=msg)
+
+    # keep only latest 5
+    extra = Notification.objects.all().order_by('-created_at')[5:]
+    if extra.exists():
+        extra.delete()
 
 # ================= LOGIN =================
 
@@ -53,7 +65,7 @@ def login_view(request):
             elif user.category == 'SALES':
                 return redirect('sales_dashboard')
             elif user.category == 'PROCUREMENT':
-                return redirect('procurement_dashboard')
+                return redirect('inventory')
             elif user.category == 'FINANCE':
                 return redirect('finance_dashboard')
             else:
@@ -134,6 +146,7 @@ def edit_user(request, user_id):
 # ================= OTHER DASHBOARDS =================
 
 @login_required
+@role_required(['ADMIN', 'SALES', 'MANAGEMENT'])
 def sales_dashboard(request):
     return render(request, 'sales_dashboard.html')
 
@@ -143,11 +156,13 @@ def procurement_dashboard(request):
     return render(request, 'procurement_dashboard.html')
 
 @login_required
+@role_required(['ADMIN', 'MANAGEMENT'])
 def management_dashboard(request):
     return render(request, 'management_dashboard.html')
 
 # Start call → create new call
 @login_required
+@role_required(['ADMIN', 'SALES'])
 def start_call(request):
     call = SalesCall.objects.create(user=request.user)
     return redirect(f"/chat/?call_id={call.id}")
@@ -203,17 +218,34 @@ def generate_quote(request, call_id):
     return redirect('recent_quotes')
 
 @login_required
+@role_required(['ADMIN', 'PROCUREMENT', 'MANAGEMENT'])
 def inventory(request):
     return render(request, 'inventory.html')
 
 
 @login_required
+@role_required(['ADMIN', 'PROCUREMENT', 'MANAGEMENT'])
+@edit_permission_required(['ADMIN', 'PROCUREMENT'])
 def current_stock(request):
     inventory = Inventory.objects.all().order_by('indoor_model')
+
+    if request.method == "POST":
+        for item in inventory:
+            moq = request.POST.get(f"moq_{item.id}")
+            if moq is not None:
+                item.moq = int(moq)
+                item.save()
+
+                create_notification(f"{item.indoor_model} : MOQ Updated")
+
+        return redirect('current_stock')
+
     return render(request, 'current_stock.html', {'inventory': inventory})
 
 
 @login_required
+@role_required(['ADMIN', 'PROCUREMENT', 'MANAGEMENT'])
+@edit_permission_required(['ADMIN', 'PROCUREMENT'])
 def items_ordered(request):
     orders = Order.objects.select_related('inventory').all().order_by('inventory__indoor_model')
 
@@ -224,6 +256,8 @@ def items_ordered(request):
 
             if qty is not None:
                 order.ordered_quantity = int(qty)
+
+                create_notification(f"{order.inventory.indoor_model} : Order Updated")
 
             if date:
                 order.delivery_date = date
@@ -323,7 +357,26 @@ def confirm_booking(request, call_id):
 
 
 
+@login_required
+@role_required(['ADMIN', 'PROCUREMENT', 'MANAGEMENT'])
+@edit_permission_required(['ADMIN', 'PROCUREMENT'])
 def update_delivery_status(request):
+
+    if request.method == "POST":
+        job_number = request.POST.get("job_number")
+        status = request.POST.get("delivery_status")
+
+        job = JobQuantity.objects.filter(job_number=job_number).first()
+
+        if job:
+            job.delivery_status = status
+            job.save()
+
+            # ✅ NOTIFICATION HERE
+            create_notification(f"{job.job_number} : Delivery Status Updated")
+
+        return redirect('update_delivery_status')
+
     return render(request, 'update_delivery_status.html')
 
 def check_delivery_status(request):
@@ -395,14 +448,22 @@ def edit_call_a(request):
 def order_pipeline(request):
     return render(request, 'order_pipeline.html')
 
+@login_required
+@role_required(['ADMIN', 'FINANCE', 'MANAGEMENT'])
+@edit_permission_required(['ADMIN', 'FINANCE'])
 def finance_dashboard(request):
     if request.method == "POST":
         record_id = request.POST.get("id")
         record = Finance.objects.get(id=record_id)
 
         record.pi_number = request.POST.get("pi_number")
+        create_notification(f"{record.job_number} : PI Status Updated")
+
         record.payment_status = request.POST.get("payment_status")
+        create_notification(f"{record.job_number} : Payment Status Updated")
+
         record.receipt_number = request.POST.get("receipt_number")
+
         record.save()
 
         return redirect("finance_dashboard")
@@ -411,6 +472,8 @@ def finance_dashboard(request):
     return render(request, "finance_dashboard.html", {"jobs": jobs})
 
 @csrf_exempt
+@login_required
+@role_required(['ADMIN', 'SALES'])
 def save_chat(request):
     if request.method == "POST":
         try:
@@ -536,6 +599,7 @@ def calla_records(request):
     return render(request, "calla_records.html", {"data": data})
 
 @csrf_exempt
+@role_required(['ADMIN', 'SALES'])
 def update_calla(request, id):
     if request.method == "POST":
         obj = CallA.objects.get(id=id)
@@ -593,6 +657,8 @@ def update_status(request, id):
 
     return JsonResponse({"status": "updated"})
 
+@login_required
+@role_required(['ADMIN', 'SALES'])
 def edit_call_a(request, id):
 
     obj = CallA.objects.get(id=id)
@@ -729,13 +795,30 @@ def start_call_b(request):
     return render(request, "start_call_b.html")
 
 def check_customer(request):
-    name = request.GET.get("name")
+    name = request.GET.get("name", "").strip()
 
-    exists = CallA.objects.filter(name__iexact=name).exists()
+    if not name:
+        return JsonResponse({"exists": False})
 
+    # ✅ Case-insensitive match
+    obj = CallA.objects.filter(name__iexact=name).first()
+
+    if not obj:
+        return JsonResponse({
+            "exists": False
+        })
+
+    # ✅ IMPORTANT: match EXACT value "Lost"
+    if obj.call_status == "Lost":
+        return JsonResponse({
+            "exists": False,
+            "blocked": True,
+            "message": "Edit call gain status to continue"
+        })
+
+    # ✅ If status is Gained → allow Call B
     return JsonResponse({
-        "exists": exists,
-        "message": "Customer found" if exists else "Not found"
+        "exists": True
     })
 
 def save_call_b(request):
@@ -754,6 +837,9 @@ def save_call_b(request):
 
         return JsonResponse({"status": "saved"})
 
+@login_required
+@role_required(['ADMIN', 'SALES', 'MANAGEMENT'])
+@edit_permission_required(['ADMIN', 'SALES'])
 def edit_call_b(request):
     query = request.GET.get("q")
 
@@ -766,6 +852,8 @@ def edit_call_b(request):
 
     return render(request, "edit_call_b.html", {"data": data})
 
+@login_required
+@role_required(['ADMIN', 'SALES', 'PROCUREMENT', 'FINANCE', 'MANAGEMENT'])
 def search_ocf(request):
     query = request.GET.get("q")
 
@@ -832,25 +920,27 @@ def generate_ocf_excel(obj):
     wb = load_workbook(template_path)
     ws = wb.active
 
-    # ================= FETCH CALL A DATA =================
-    calla = CallA.objects.filter(name=obj.customer_name).order_by("-id").first()
+    # ================= FETCH CALL A =================
+    calla = CallA.objects.filter(name=obj.customer_name).first()
 
     if not calla:
-        raise Exception("Call A data not found for this customer")
+        raise Exception("Call A data not found")
 
-    # ================= HEADER =================
+    # ================= CUSTOMER BLOCK =================
 
-    safe_write(ws, 'A8', obj.customer_name)
-    safe_write(ws, 'A9', obj.billing_address)
-    safe_write(ws, 'A11', obj.shipping_address)
+    safe_write(ws, 'A8', f"Bill To: {obj.customer_name}")
+    safe_write(ws, 'A9', f"Billing Address: {obj.billing_address}")
+    safe_write(ws, 'A11', f"Shipping Address: {obj.shipping_address}")
+
+    # ================= RIGHT SIDE =================
 
     quote = Quote.objects.filter(customer_name=obj.customer_name).first()
-    quote_no = f"QN-{datetime.now().strftime('%y%m%d')}-{quote.id}" if quote else "QN-NA"
+    quote_no = f"QN-{quote.id}" if quote else "QN-NA"
 
-    safe_write(ws, 'E8', quote_no)
-    safe_write(ws, 'E9', datetime.now().strftime('%d-%m-%Y'))
-    safe_write(ws, 'E10', obj.job_number)
-    safe_write(ws, 'E11', f"{obj.valid_for} Days")
+    safe_write(ws, 'E8', f"Quote No: {quote_no}")
+    safe_write(ws, 'E9', f"Date: {datetime.now().strftime('%d-%m-%Y')}")
+    safe_write(ws, 'E10', f"Job No: {obj.job_number}")
+    safe_write(ws, 'E11', f"Valid for: {obj.valid_for} Days")
 
     # ================= ITEMS =================
 
@@ -873,29 +963,31 @@ def generate_ocf_excel(obj):
     }
 
     rows = [14, 15, 16]
+
+    # ✅ CLEAR OLD ROWS (FIX)
+    for row in rows:
+        for col in ['A','B','C','D','E','F','G']:
+            ws[f"{col}{row}"] = ""
+
     i = 0
     total = 0
 
-    for ton, qty in tonnage.items():
+    # ✅ FIXED ORDER LOOP (FIX)
+    for ton in ["1", "1.5", "1.9"]:
+        qty = tonnage[ton]
+
         if qty > 0 and i < 3:
             row = rows[i]
 
             price = pricing[calla.series][ton]
             amount = price * qty
 
-            # B column → Description
+            safe_write(ws, f'A{row}', i + 1)
             safe_write(ws, f'B{row}', f"{ton} TR 3 Star")
-
-            # D column → Model
+            safe_write(ws, f'C{row}', "Nos")
             safe_write(ws, f'D{row}', model_map[calla.series][ton])
-
-            # E column → Quantity
             safe_write(ws, f'E{row}', qty)
-
-            # F column → Price
             safe_write(ws, f'F{row}', price)
-
-            # G column → Amount
             safe_write(ws, f'G{row}', amount)
 
             total += amount
@@ -911,12 +1003,13 @@ def generate_ocf_excel(obj):
     safe_write(ws, 'G19', grand)
 
     # ================= AMOUNT IN WORDS =================
+
     words = number_to_words_indian(round(grand))
     safe_write(ws, 'A18', f"Amount In Words: {words}")
 
-    # ================= SAVE FILE =================
+    # ================= SAVE =================
 
-    filename = f"OCF_{obj.customer_name.replace(' ', '_')}_{datetime.now().strftime('%Y%m%d%H%M%S')}.xlsx"
+    filename = f"OCF_{obj.customer_name.replace(' ', '_')}.xlsx"
     save_path = os.path.join(settings.MEDIA_ROOT, "ocf", filename)
 
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
@@ -955,7 +1048,7 @@ def generate_ocf(request):
 
 def edit_call_b_form(request, id):
 
-    obj = CallB.objects.get(id=id)
+    obj = get_object_or_404(CallB, id=id)   # ✅ safer
 
     if request.method == "POST":
 
@@ -974,3 +1067,17 @@ def edit_call_b_form(request, id):
         return redirect("/search-ocf/")
 
     return render(request, "edit_call_b_form.html", {"d": obj})
+
+def download_ocf(request, id):
+    obj = CallB.objects.get(id=id)
+
+    file_path = os.path.join(
+        settings.MEDIA_ROOT,
+        "ocf",
+        f"OCF_{obj.customer_name.replace(' ', '_')}.xlsx"
+    )
+
+    if not os.path.exists(file_path):
+        return HttpResponse("File not found ❌")
+
+    return FileResponse(open(file_path, "rb"), as_attachment=True)

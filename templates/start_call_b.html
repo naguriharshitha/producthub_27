@@ -138,11 +138,17 @@ function checkCustomer(){
     .then(res => res.json())
     .then(data => {
 
-        if(data.exists){
+            if(data.blocked){
+            document.getElementById("status-text").innerHTML = "⚠ " + data.message;
+            document.getElementById("status-text").style.color = "orange";
+            document.getElementById("form-fields").classList.add("hidden");
+        }
+        else if(data.exists){
             document.getElementById("status-text").innerHTML = "✅ Customer Identified";
             document.getElementById("status-text").style.color = "green";
             document.getElementById("form-fields").classList.remove("hidden");
-        }else{
+        }
+        else{
             document.getElementById("status-text").innerHTML = "❌ Customer Not Found (Complete Call A first)";
             document.getElementById("status-text").style.color = "red";
             document.getElementById("form-fields").classList.add("hidden");
